@@ -1697,7 +1697,7 @@ input:focus-visible {
 
 .measurementManualPreview .measurementFacetGuide svg {
   width: 100%;
-  height: auto;
+  height: min(480px, 52vh);
   max-height: 480px;
   min-height: 0;
 }
@@ -1812,7 +1812,7 @@ input:focus-visible {
 
 .measurementFacetGuide {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 112px;
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   align-items: center;
   margin-bottom: 12px;
@@ -1840,22 +1840,26 @@ input:focus-visible {
 }
 
 .measurementFacetGuide svg {
-  width: 112px;
-  height: 86px;
-  overflow: visible;
+  width: 100%;
+  height: 200px;
+  overflow: hidden;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
 }
 
-.measurementFacetGuide polygon {
+.measurementFacetOutline {
   fill: #27333e;
   stroke: #8ca0b1;
   stroke-width: 1.5;
   vector-effect: non-scaling-stroke;
 }
 
-.measurementFacetGuide line {
+.measurementSelectedSpan {
   stroke: #1cc2ef;
   stroke-width: 3;
   vector-effect: non-scaling-stroke;
+  pointer-events: none;
 }
 
 .measurementFacetGuide circle {
@@ -1863,6 +1867,59 @@ input:focus-visible {
   stroke: #087da9;
   stroke-width: 2;
   vector-effect: non-scaling-stroke;
+}
+
+.measurementEdgeTarget {
+  stroke: transparent;
+  stroke-width: 24;
+  vector-effect: non-scaling-stroke;
+  pointer-events: stroke;
+}
+
+.measurementEdgeTarget:focus-visible {
+  stroke: rgba(28, 194, 239, 0.35);
+  outline: none;
+}
+
+.measurementFacetGuide .measurementVertex {
+  fill: #8ca0b1;
+  stroke: #11161b;
+  stroke-width: 1;
+}
+
+.measurementFacetGuide .measurementVertex:focus-visible {
+  fill: #1cc2ef;
+  stroke: white;
+  outline: none;
+}
+
+.measurementEndpoint,
+.measurementSnap {
+  pointer-events: none;
+}
+
+.measurementEndpoint text {
+  fill: #f7f9fb;
+  stroke: #11161b;
+  stroke-width: 3px;
+  paint-order: stroke;
+  vector-effect: non-scaling-stroke;
+  font-weight: 600;
+}
+
+.measurementFacetGuide .measurementSnap {
+  fill: rgba(28, 194, 239, 0.25);
+  stroke: #1cc2ef;
+}
+
+.measurementEndpointControls {
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+.measurementFacetGuide .measurementHint {
+  margin: 0;
+  min-height: 3.9em;
 }
 
 .measurementFileButton {

@@ -3,8 +3,14 @@ import {
   calculateMeasuredLengthMm,
   MEASUREMENT_PIXELS_PER_MM,
   type MeasurementPoint,
-  type MeasurementSpan,
 } from '../geometry/FacetMeasurement';
+import {
+  getFacetMeasurementSelection,
+  resolveFacetMeasurementSpan,
+  type FacetMeasurementGuide,
+  type FacetMeasurementSelection,
+} from '../geometry/FacetMeasurementSelection';
+import { FacetSpanSelector } from './FacetSpanSelector';
 import {
   constrainMeasurementPoint,
   parseManualFacetLengthMm,
@@ -17,23 +23,18 @@ import {
 
 export interface FacetMeasurementResult {
   readonly measuredLengthMm: number;
+  readonly stlSelection: FacetMeasurementSelection;
   readonly referenceImage?: PatternReferenceImage;
 }
 
 interface FacetMeasurementDialogProps {
   readonly facetId: number;
-  readonly modelFacetLengthMm: number;
   readonly facetGuide: FacetMeasurementGuide;
   readonly session: FacetMeasurementSession;
   readonly statusMessage?: string;
   readonly onSessionChange: (session: FacetMeasurementSession) => void;
   readonly onApply: (result: FacetMeasurementResult) => void;
   readonly onClose: () => void;
-}
-
-export interface FacetMeasurementGuide {
-  readonly boundary: readonly MeasurementPoint[];
-  readonly maximumSpan: MeasurementSpan;
 }
 
 type MeasurementTool = 'move' | 'circle' | 'measure';
@@ -43,7 +44,6 @@ type MeasurementDrag =
 
 export function FacetMeasurementDialog({
   facetId,
-  modelFacetLengthMm,
   facetGuide,
   session,
   statusMessage,
@@ -68,6 +68,11 @@ export function FacetMeasurementDialog({
   const manualMode = session.measurementMode === 'manual';
   const manualLengthInput = typeof session.manualLengthInput === 'string' ? session.manualLengthInput : '';
   const updateSession = (patch: Partial<FacetMeasurementSession>) => onSessionChange({ ...session, ...patch });
+  const stlSelection = getFacetMeasurementSelection(facetGuide, session.stlSelection);
+  const modelSpan = resolveFacetMeasurementSpan(facetGuide, stlSelection);
+  const modelFacetLengthMm = modelSpan?.lengthMm ?? 0;
+  const spanSelector = <FacetSpanSelector key={facetGuide.facetKey} guide={facetGuide} selection={stlSelection}
+    onChange={(selection) => updateSession({ stlSelection: selection })} />;
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -103,6 +108,7 @@ export function FacetMeasurementDialog({
       onSessionChange({
         measurementMode: 'photo',
         manualLengthInput: session.manualLengthInput,
+        stlSelection,
         imageUrl: reader.result,
         imageZoom: 1,
         imagePan: { x: 0, y: 0 },
@@ -117,7 +123,7 @@ export function FacetMeasurementDialog({
   const applyMeasurement = () => {
     if (!canApply || measuredLengthMm === undefined) return;
     if (manualMode) {
-      onApply({ measuredLengthMm });
+      onApply({ measuredLengthMm, stlSelection });
       return;
     }
     const rect = viewportRef.current?.getBoundingClientRect();
@@ -131,6 +137,7 @@ export function FacetMeasurementDialog({
     };
     onApply({
       measuredLengthMm,
+      stlSelection,
       referenceImage: createPatternReferenceImage({
         dataUrl: imageUrl,
         naturalWidth: imageSize.width,
@@ -157,7 +164,7 @@ export function FacetMeasurementDialog({
         <header className="cutHelperHeader">
           <div>
             <h2 id="measurement-title">Measure Facet</h2>
-            <p>Facet {facetId} · maximum span {modelFacetLengthMm.toFixed(3)} mm</p>
+            <p>Facet {facetId} · {modelSpan ? `selected span ${modelFacetLengthMm.toFixed(3)} mm` : 'choose two points on the STL'}</p>
           </div>
           <button className="toolbarButton" onClick={onClose}>Close</button>
         </header>
@@ -165,7 +172,7 @@ export function FacetMeasurementDialog({
         <div className="measurementBody">
           {manualMode ? (
             <div className="measurementManualPreview">
-              <FacetSpanGuide guide={facetGuide} />
+              {spanSelector}
             </div>
           ) : (
             <div
@@ -260,7 +267,7 @@ export function FacetMeasurementDialog({
             {manualMode ? (
               <>
                 <label className="measurementControl measurementNumberControl">
-                  <span>Maximum facet span (mm)</span>
+                  <span>Selected span (mm)</span>
                   <input
                     type="text"
                     inputMode="decimal"
@@ -285,7 +292,7 @@ export function FacetMeasurementDialog({
               </>
             ) : (
               <>
-                <FacetSpanGuide guide={facetGuide} />
+                {spanSelector}
                 <label className="fileButton toolbarButton measurementFileButton">
                   Load photo
                   <input type="file" accept="image/*" onChange={(event) => handleImage(event.target.files?.[0])} />
@@ -302,12 +309,12 @@ export function FacetMeasurementDialog({
               </>
             )}
             <dl className="measurementResult">
-              <dt>Measured maximum span</dt>
+              <dt>Real span A–B</dt>
               <dd>{measuredLengthMm ? `${measuredLengthMm.toFixed(3)} mm` : manualMode ? 'Enter a size' : 'Select two points'}</dd>
-              <dt>Model maximum span</dt>
-              <dd>{modelFacetLengthMm.toFixed(3)} mm</dd>
+              <dt>Model span A–B</dt>
+              <dd>{modelSpan ? `${modelFacetLengthMm.toFixed(3)} mm` : 'Select two different STL points'}</dd>
               <dt>Scale factor</dt>
-              <dd>{measuredLengthMm ? (measuredLengthMm / modelFacetLengthMm).toFixed(6) : '—'}</dd>
+              <dd>{canApply ? (measuredLengthMm! / modelFacetLengthMm).toFixed(6) : '—'}</dd>
             </dl>
             {statusMessage ? <p className="measurementNotice" role="status">{statusMessage}</p> : null}
             <div className="measurementActions">
@@ -324,39 +331,6 @@ export function FacetMeasurementDialog({
         </div>
       </section>
     </div>
-  );
-}
-
-function FacetSpanGuide({ guide }: { readonly guide: FacetMeasurementGuide }) {
-  const bounds = guide.boundary.reduce((result, point) => ({
-    minX: Math.min(result.minX, point.x),
-    maxX: Math.max(result.maxX, point.x),
-    minY: Math.min(result.minY, point.y),
-    maxY: Math.max(result.maxY, point.y),
-  }), { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity });
-  const width = Math.max(bounds.maxX - bounds.minX, 0.001);
-  const height = Math.max(bounds.maxY - bounds.minY, 0.001);
-  const padding = Math.max(width, height) * 0.16;
-  const viewBox = `${bounds.minX - padding} ${-bounds.maxY - padding} ${width + padding * 2} ${height + padding * 2}`;
-
-  return (
-    <section className="measurementFacetGuide" aria-label="Longest facet span guide">
-      <div>
-        <strong>Measure this span</strong>
-        <span>{guide.maximumSpan.lengthMm.toFixed(3)} mm in the current model</span>
-      </div>
-      <svg viewBox={viewBox} preserveAspectRatio="xMidYMid meet" role="img" aria-label="Selected facet with its longest span highlighted">
-        <polygon points={guide.boundary.map((point) => `${point.x},${-point.y}`).join(' ')} />
-        <line
-          x1={guide.maximumSpan.start.x}
-          y1={-guide.maximumSpan.start.y}
-          x2={guide.maximumSpan.end.x}
-          y2={-guide.maximumSpan.end.y}
-        />
-        <circle cx={guide.maximumSpan.start.x} cy={-guide.maximumSpan.start.y} r={Math.max(width, height) * 0.025} />
-        <circle cx={guide.maximumSpan.end.x} cy={-guide.maximumSpan.end.y} r={Math.max(width, height) * 0.025} />
-      </svg>
-    </section>
   );
 }
 

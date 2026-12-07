@@ -1,8 +1,10 @@
 import type { MeasurementPoint } from './FacetMeasurement';
+import type { FacetMeasurementSelection } from './FacetMeasurementSelection';
 
 export interface FacetMeasurementSession {
   readonly measurementMode?: 'photo' | 'manual';
   readonly manualLengthInput?: string;
+  readonly stlSelection?: FacetMeasurementSelection;
   readonly imageUrl?: string;
   readonly imageSize?: { readonly width: number; readonly height: number };
   readonly imageZoom: number;

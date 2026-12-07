@@ -2,9 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { loadAppSettings, saveAppSettings } from './AppSettings';
 import { createPlaceholderGemGeometry } from '../geometry/createPlaceholderGemGeometry';
 import {
-  calculateMaximumMeasurementSpan,
   calculateMeasurementScaleFactor,
 } from '../geometry/FacetMeasurement';
+import { createFacetMeasurementGuide, resolveFacetMeasurementSpan } from '../geometry/FacetMeasurementSelection';
 import {
   createDefaultFacetMeasurementSession,
   type FacetMeasurementSession,
@@ -81,7 +81,7 @@ const guidedTourSteps: readonly GuidedTourStep[] = [
   },
   {
     title: 'Calibrate its real size',
-    description: 'Measure Facet becomes available after selecting a facet. Enter the real length of its highlighted longest span, or measure it from a photo, then scale the STL.',
+    description: 'Measure Facet becomes available after selecting a facet. Choose two points on its boundary, then enter their real distance or measure the same span in a photo to scale the STL.',
     target: '[data-tour="measure-facet"]',
   },
   {
@@ -243,13 +243,9 @@ export function App() {
     if (!facet) {
       return undefined;
     }
-    const localGeometry = createFacetLocalGeometry(project.geometry, facet);
-    const boundary = localGeometry.boundary.map((point) => ({ x: point.u, y: point.v }));
-    const maximumSpan = calculateMaximumMeasurementSpan(boundary);
     return {
       id: facet.id,
-      lengthMm: maximumSpan.lengthMm,
-      guide: { boundary, maximumSpan },
+      guide: createFacetMeasurementGuide(project.geometry, facet),
     };
   }, [project.geometry, selectedFacetId]);
 
@@ -402,12 +398,14 @@ export function App() {
     setSelectedFacetId(facetId);
   }, [project.cutOperations, project.geometry]);
 
-  const applyFacetMeasurement = ({ measuredLengthMm, referenceImage }: FacetMeasurementResult) => {
-    if (!measurementFacet || measurementFacet.lengthMm <= 0 || cutOperationInProgressRef.current) {
+  const applyFacetMeasurement = ({ measuredLengthMm, stlSelection, referenceImage }: FacetMeasurementResult) => {
+    if (!measurementFacet || cutOperationInProgressRef.current) {
       return;
     }
     try {
-      const factor = calculateMeasurementScaleFactor(measuredLengthMm, measurementFacet.lengthMm);
+      const span = resolveFacetMeasurementSpan(measurementFacet.guide, stlSelection);
+      if (!span) throw new Error('Select two different points on the facet boundary.');
+      const factor = calculateMeasurementScaleFactor(measuredLengthMm, span.lengthMm);
       setProject((current) => scaleGemProject(current, factor));
       setPatternReferenceImage((current) => referenceImage ?? (current ? scalePatternReferenceImage(current, factor) : undefined));
       setPatternPlacement((current) => current ? {
@@ -417,7 +415,7 @@ export function App() {
         scale: current.scale * factor,
       } : undefined);
       setImportError(undefined);
-      setFacetMeasurementMessage(`STL scaled successfully. Maximum facet span is now ${measuredLengthMm.toFixed(3)} mm.`);
+      setFacetMeasurementMessage(`STL scaled successfully. Selected span A–B is now ${measuredLengthMm.toFixed(3)} mm.`);
       setCutPreviewGeometry(undefined);
       setFitModelRequest((value) => value + 1);
     } catch (error) {
@@ -862,11 +860,13 @@ export function App() {
       {showFacetMeasurement && measurementFacet ? (
         <FacetMeasurementDialog
           facetId={measurementFacet.id}
-          modelFacetLengthMm={measurementFacet.lengthMm}
           facetGuide={measurementFacet.guide}
           session={facetMeasurementSession}
           statusMessage={facetMeasurementMessage}
-          onSessionChange={setFacetMeasurementSession}
+          onSessionChange={(session) => {
+            if (session.stlSelection !== facetMeasurementSession.stlSelection) setFacetMeasurementMessage(undefined);
+            setFacetMeasurementSession(session);
+          }}
           onApply={applyFacetMeasurement}
           onClose={() => setShowFacetMeasurement(false)}
         />

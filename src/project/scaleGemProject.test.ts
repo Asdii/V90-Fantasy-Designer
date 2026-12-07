@@ -5,8 +5,24 @@ import type { GemProject } from './GemProject';
 import { scaleGemProject } from './scaleGemProject';
 import { calculateFacetBoundarySpanMm, calculateMeasurementScaleFactor } from '../geometry/FacetMeasurement';
 import { parseManualFacetLengthMm } from '../geometry/FacetMeasurementSession';
+import { createFacetMeasurementGuide, resolveFacetMeasurementSpan } from '../geometry/FacetMeasurementSelection';
 
 describe('scaleGemProject', () => {
+  it('scales the entire project using a chosen edge, not the maximum facet span', () => {
+    const geometry = createPlaceholderGemGeometry();
+    const guide = createFacetMeasurementGuide(geometry, geometry.facets[0]);
+    const edge = guide.edges[0];
+    const selection = { facetKey: guide.facetKey, anchors: [{ ...edge, t: 0 }, { ...edge, t: 1 }] };
+    const span = resolveFacetMeasurementSpan(guide, selection)!;
+    const project: GemProject = { version: 1, sourceGeometry: geometry, geometry, cutOperations: [], patterns: {} };
+    const scaled = scaleGemProject(project, calculateMeasurementScaleFactor(25.5, span.lengthMm));
+    for (const mesh of [scaled.geometry!, scaled.sourceGeometry!]) {
+      expect(resolveFacetMeasurementSpan(createFacetMeasurementGuide(mesh, mesh.facets[0]), selection)?.lengthMm).toBeCloseTo(25.5);
+      expect(calculateFacetBoundarySpanMm(mesh, mesh.facets[0])).toBeCloseTo(25.5 * Math.SQRT2);
+    }
+    expect(geometry.boundingBox.size.x).toBe(2);
+  });
+
   it('sets the longest selected facet span to a manual mm value without a photo', () => {
     const geometry = createPlaceholderGemGeometry();
     const facet = geometry.facets[0];
