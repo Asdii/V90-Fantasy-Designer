@@ -2,6 +2,7 @@ import type { Facet } from './Facet';
 import type { GemGeometry } from './GemGeometry';
 import { worldToLocal } from './CoordinateTransforms';
 import { createFacetFrame, type FacetFrame } from './FacetFrame';
+import { resolveDesignCenterOrigin, type FacetDesignCenter } from './FacetDesignCenter';
 
 export interface Vec2Local {
   readonly u: number;
@@ -23,8 +24,8 @@ export interface FacetLocalGeometry {
   readonly bounds: FacetLocalBounds;
 }
 
-export function createFacetLocalGeometry(geometry: GemGeometry, facet: Facet): FacetLocalGeometry {
-  const frame = createFacetFrame(geometry, facet);
+export function createFacetLocalGeometry(geometry: GemGeometry, facet: Facet, designCenter?: FacetDesignCenter): FacetLocalGeometry {
+  const frame = createFacetFrame(geometry, facet, designCenter);
   const boundary = facet.boundaryVertexIndices.map((vertexIndex) => {
     const local = worldToLocal(frame, geometry.vertices[vertexIndex]);
     return { u: local.u, v: local.v };
@@ -35,6 +36,14 @@ export function createFacetLocalGeometry(geometry: GemGeometry, facet: Facet): F
     boundary,
     bounds: calculateLocalBounds(boundary),
   };
+}
+
+/** Change coordinates without moving the facet or any committed cut in space. */
+export function recenterFacetLocalGeometry(local: FacetLocalGeometry, center?: FacetDesignCenter): FacetLocalGeometry {
+  const origin = resolveDesignCenterOrigin(local.frame, center);
+  const offset = worldToLocal(local.frame, origin);
+  const boundary = local.boundary.map(({ u, v }) => ({ u: u - offset.u, v: v - offset.v }));
+  return { frame: { ...local.frame, origin }, boundary, bounds: calculateLocalBounds(boundary) };
 }
 
 function calculateLocalBounds(boundary: readonly Vec2Local[]): FacetLocalBounds {

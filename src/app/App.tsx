@@ -4,7 +4,10 @@ import { createPlaceholderGemGeometry } from '../geometry/createPlaceholderGemGe
 import {
   calculateMeasurementScaleFactor,
 } from '../geometry/FacetMeasurement';
-import { createFacetMeasurementGuide, resolveFacetMeasurementSpan } from '../geometry/FacetMeasurementSelection';
+import { createFacetMeasurementGuide, designCenterFromMeasurement, resolveFacetMeasurementSpan, type FacetMeasurementSelection } from '../geometry/FacetMeasurementSelection';
+import { createFacetFrame } from '../geometry/FacetFrame';
+import { worldToLocal } from '../geometry/CoordinateTransforms';
+import { designCenterMatchesPlane } from '../geometry/FacetDesignCenter';
 import {
   createDefaultFacetMeasurementSession,
   type FacetMeasurementSession,
@@ -35,7 +38,7 @@ import {
 } from '../project/WorkspaceSnapshot';
 import type { Pattern } from '../patterns/Pattern';
 import { createEmptyDesignPattern, type DesignPattern } from '../patterns/model/PatternModel';
-import { scalePatternReferenceImage, type PatternReferenceImage } from '../patterns/editor/PatternReferenceImage';
+import { recenterPatternReferenceImage, scalePatternReferenceImage, type PatternReferenceImage } from '../patterns/editor/PatternReferenceImage';
 import {
   createDefaultPatternPlacement,
   centerPatternPlacement,
@@ -234,7 +237,7 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [workspaceCacheReady, workspaceSnapshot]);
 
-  const cutHelperSteps = useMemo(() => buildCutHelperSequence(project.cutOperations), [project.cutOperations]);
+  const cutHelperSteps = useMemo(() => buildCutHelperSequence(project.cutOperations, project.designCenter), [project.cutOperations, project.designCenter]);
   const measurementFacet = useMemo(() => {
     if (!project.geometry || selectedFacetId === undefined) {
       return undefined;
@@ -243,11 +246,16 @@ export function App() {
     if (!facet) {
       return undefined;
     }
+    const frame = createFacetFrame(project.geometry, facet);
+    const center = worldToLocal(frame, createFacetFrame(project.geometry, facet, project.designCenter).origin);
     return {
       id: facet.id,
+      facet,
+      center: { x: center.u, y: center.v },
+      customCenter: !!project.designCenter && designCenterMatchesPlane(project.designCenter, facet.normal),
       guide: createFacetMeasurementGuide(project.geometry, facet),
     };
-  }, [project.geometry, selectedFacetId]);
+  }, [project.geometry, project.designCenter, selectedFacetId]);
 
   const updateDesignPattern = (pattern: DesignPattern) => {
     setDesignPattern(pattern);
@@ -272,10 +280,10 @@ export function App() {
         ...createDefaultPatternPlacement(selectedFacetId),
         rotationDeg: current?.rotationDeg ?? 0,
       };
-      const localGeometry = createFacetLocalGeometry(project.geometry, facet);
+      const localGeometry = createFacetLocalGeometry(project.geometry, facet, project.designCenter);
       return fitPatternPlacementToFacetBounds(designPattern, placement, localGeometry.bounds);
     });
-  }, [designPattern, project.geometry, selectedFacetId]);
+  }, [designPattern, project.geometry, project.designCenter, selectedFacetId]);
 
   useEffect(() => {
     const request = ++cutPreviewRequestRef.current;
@@ -297,7 +305,7 @@ export function App() {
       if (!geometry || !facet) {
         return;
       }
-      const localGeometry = createFacetLocalGeometry(geometry, facet);
+      const localGeometry = createFacetLocalGeometry(geometry, facet, project.designCenter);
       const paths = patternPlacementToWorldCutPaths(designPattern, patternPlacement, localGeometry, 0, cutPathExtentMode);
       void subtractVGroovesFromGemGeometry(geometry, paths, localGeometry.frame, vGrooveSettings)
         .then((result) => {
@@ -314,7 +322,7 @@ export function App() {
     }, 120);
 
     return () => window.clearTimeout(timer);
-  }, [cutOperationState.status, cutPathExtentMode, designPattern, patternPlacement, project.geometry, selectedFacetId, showVGroovePreview, vGrooveSettings]);
+  }, [cutOperationState.status, cutPathExtentMode, designPattern, patternPlacement, project.geometry, project.designCenter, selectedFacetId, showVGroovePreview, vGrooveSettings]);
 
   const loadStl = async (file: File) => {
     try {
@@ -326,6 +334,7 @@ export function App() {
         source: { filename: file.name },
         sourceGeometry: geometry,
         geometry,
+        designCenter: undefined,
         cutOperations: [],
         patterns: {},
       }));
@@ -406,8 +415,20 @@ export function App() {
       const span = resolveFacetMeasurementSpan(measurementFacet.guide, stlSelection);
       if (!span) throw new Error('Select two different points on the facet boundary.');
       const factor = calculateMeasurementScaleFactor(measuredLengthMm, span.lengthMm);
-      setProject((current) => scaleGemProject(current, factor));
-      setPatternReferenceImage((current) => referenceImage ?? (current ? scalePatternReferenceImage(current, factor) : undefined));
+      const scaledProject = scaleGemProject(project, factor);
+      let scaledImage = patternReferenceImage ? scalePatternReferenceImage(patternReferenceImage, factor,
+        project.sourceGeometry?.boundingBox.center ?? project.geometry!.boundingBox.center) : undefined;
+      if (referenceImage) {
+        const geometry = scaledProject.geometry!;
+        const facet = geometry.facets.find((item) => item.id === measurementFacet.id);
+        if (!facet) throw new Error('Could not preserve the measured facet at this scale.');
+        const image = { ...referenceImage, facetReference: designCenterFromMeasurement(geometry, facet, stlSelection) };
+        scaledImage = scaledProject.designCenter
+          ? recenterPatternReferenceImage(image, createFacetFrame(geometry, facet), createFacetFrame(geometry, facet, scaledProject.designCenter))
+          : image;
+      }
+      setProject(scaledProject);
+      setPatternReferenceImage(scaledImage);
       setPatternPlacement((current) => current ? {
         ...current,
         offsetX: current.offsetX * factor,
@@ -420,6 +441,24 @@ export function App() {
       setFitModelRequest((value) => value + 1);
     } catch (error) {
       setImportError(error instanceof Error ? error.message : 'Could not scale the gemstone from the measurement.');
+    }
+  };
+
+  const setFacetDesignCenter = (selection?: FacetMeasurementSelection) => {
+    if (!measurementFacet || !project.geometry || cutOperationInProgressRef.current) return;
+    try {
+      const facet = measurementFacet.facet;
+      const center = selection ? designCenterFromMeasurement(project.geometry, facet, selection) : undefined;
+      const previousFrame = createFacetFrame(project.geometry, facet, project.designCenter);
+      const nextFrame = createFacetFrame(project.geometry, facet, center);
+      setProject((current) => ({ ...current, designCenter: center }));
+      setPatternPlacement((current) => current ? centerPatternPlacement(designPattern, current) : current);
+      setPatternReferenceImage((current) => current ? recenterPatternReferenceImage(current, previousFrame, nextFrame) : current);
+      setCutPreviewGeometry(undefined);
+      setFacetMeasurementMessage(center ? 'Design center saved. Pattern (0, 0) is now the midpoint of A–B.' : 'Automatic facet center restored.');
+      setImportError(undefined);
+    } catch (error) {
+      setImportError(error instanceof Error ? error.message : 'Could not set the design center.');
     }
   };
 
@@ -440,7 +479,7 @@ export function App() {
       return;
     }
 
-    const localGeometry = createFacetLocalGeometry(project.geometry, selectedFacet);
+    const localGeometry = createFacetLocalGeometry(project.geometry, selectedFacet, project.designCenter);
     setPatternPlacement(fitPatternPlacementToFacetBounds(designPattern, patternPlacement, localGeometry.bounds));
   };
 
@@ -482,7 +521,7 @@ export function App() {
       if (latestProjectRef.current.geometry !== baseGeometry) {
         throw new Error('Gem geometry changed before the cut operation started.');
       }
-      const localGeometry = createFacetLocalGeometry(project.geometry, facet);
+      const localGeometry = createFacetLocalGeometry(project.geometry, facet, project.designCenter);
       const worldCutPaths = patternPlacementToWorldCutPaths(designPattern, patternPlacement, localGeometry, 0, cutPathExtentMode);
       const cutInstructions = createCutInstructions(designPattern, patternPlacement, localGeometry, vGrooveSettings, cutPathExtentMode);
       console.debug('[CreateCuts] pattern paths ready', { count: worldCutPaths.length });
@@ -861,6 +900,9 @@ export function App() {
         <FacetMeasurementDialog
           facetId={measurementFacet.id}
           facetGuide={measurementFacet.guide}
+          designCenter={measurementFacet.center}
+          customCenter={measurementFacet.customCenter}
+          onDesignCenterChange={setFacetDesignCenter}
           session={facetMeasurementSession}
           statusMessage={facetMeasurementMessage}
           onSessionChange={(session) => {

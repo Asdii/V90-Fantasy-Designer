@@ -1,7 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { createPatternReferenceImage, scalePatternReferenceImage } from './PatternReferenceImage';
+import { createPatternReferenceImage, recenterPatternReferenceImage, scalePatternReferenceImage } from './PatternReferenceImage';
 
 describe('createPatternReferenceImage', () => {
+  it('keeps the photo attached to the measured model point when changing the design origin', () => {
+    const frame = { origin: { x: 0, y: 0, z: 0 }, uAxis: { x: 1, y: 0, z: 0 }, vAxis: { x: 0, y: 1, z: 0 }, normal: { x: 0, y: 0, z: 1 } };
+    const image = {
+      id: 'photo', dataUrl: 'photo', naturalWidth: 100, naturalHeight: 100,
+      mmPerPixel: 0.1, center: { x: 2, y: 1 }, rotationDeg: 12, opacity: 0.38,
+      facetReference: { position: { x: 0.5, y: 0.75, z: 0 }, normal: frame.normal },
+    };
+    const next = { ...frame, origin: { x: 0.3, y: 0.2, z: 0 } };
+    const moved = recenterPatternReferenceImage(image, frame, next);
+    expect(moved.center.x).toBeCloseTo(2.2);
+    expect(moved.center.y).toBeCloseTo(1.55);
+    expect(recenterPatternReferenceImage(moved, next, next)).toEqual(moved);
+    expect(moved.rotationDeg).toBe(12);
+    const scaled = scalePatternReferenceImage(moved, 2, { x: 5, y: 0, z: 0 });
+    expect(scaled.facetReference?.position.x).toBeCloseTo(-4.4);
+    expect(scaled.center.y).toBeCloseTo(3.1);
+    expect(image.center).toEqual({ x: 2, y: 1 });
+  });
+
   it('preserves the calibrated physical scale and image offset', () => {
     const image = createPatternReferenceImage({
       dataUrl: 'data:image/png;base64,test',

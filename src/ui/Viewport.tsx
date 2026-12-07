@@ -361,16 +361,16 @@ export function Viewport({
     const geometry = project.geometry;
     const renderer = placedPatternRendererRef.current;
     const facet = selectedFacetId !== undefined ? geometry?.facets.find((item) => item.id === selectedFacetId) : undefined;
-    const localGeometry = geometry && facet ? createFacetLocalGeometry(geometry, facet) : undefined;
+    const localGeometry = geometry && facet ? createFacetLocalGeometry(geometry, facet, project.designCenter) : undefined;
 
     renderer?.render(geometry, localGeometry, cleanRender || cutPreviewGeometry ? undefined : designPattern, patternPlacement, true);
-  }, [cleanRender, cutPreviewGeometry, designPattern, patternPlacement, project.geometry, selectedFacetId]);
+  }, [cleanRender, cutPreviewGeometry, designPattern, patternPlacement, project.geometry, project.designCenter, selectedFacetId]);
 
   useEffect(() => {
     const geometry = project.geometry;
     const renderer = vGroovePreviewRendererRef.current;
     const facet = selectedFacetId !== undefined ? geometry?.facets.find((item) => item.id === selectedFacetId) : undefined;
-    const localGeometry = geometry && facet ? createFacetLocalGeometry(geometry, facet) : undefined;
+    const localGeometry = geometry && facet ? createFacetLocalGeometry(geometry, facet, project.designCenter) : undefined;
 
     if (!renderer || !geometry || !localGeometry || !designPattern || !patternPlacement || !vGrooveSettings) {
       renderer?.render(undefined, vGrooveDisplayMode, false, false);
@@ -392,6 +392,7 @@ export function Viewport({
     designPattern,
     patternPlacement,
     project.geometry,
+    project.designCenter,
     selectedFacetId,
     showVGroovePreview,
     vGrooveDisplayMode,
@@ -402,7 +403,7 @@ export function Viewport({
     const geometry = project.geometry;
     const renderer = patternRendererRef.current;
     const facet = selectedFacetId !== undefined ? geometry?.facets.find((item) => item.id === selectedFacetId) : undefined;
-    const localGeometry = geometry && facet ? createFacetLocalGeometry(geometry, facet) : undefined;
+    const localGeometry = geometry && facet ? createFacetLocalGeometry(geometry, facet, project.designCenter) : undefined;
     const pattern = dragPreviewPattern ?? (selectedFacetId !== undefined ? project.patterns[selectedFacetId] : undefined);
 
     renderer?.render(geometry, facet, localGeometry, cleanRender ? undefined : pattern, {
@@ -425,6 +426,7 @@ export function Viewport({
     previewPoint,
     generatorPreview,
     project.geometry,
+    project.designCenter,
     project.patterns,
     radialSymmetryEnabled,
     radialSymmetryOrder,
@@ -444,8 +446,9 @@ export function Viewport({
       cleanRender ? undefined : hoveredFacetId,
       cleanRender ? undefined : selectedFacetId,
       cleanRender ? false : showLocalWorkplane,
+      project.designCenter,
     );
-  }, [cleanRender, hoveredFacetId, project.geometry, selectedFacetId, showLocalWorkplane]);
+  }, [cleanRender, hoveredFacetId, project.geometry, project.designCenter, selectedFacetId, showLocalWorkplane]);
 
   useEffect(() => {
     const camera = cameraRef.current;
@@ -751,7 +754,7 @@ export function Viewport({
       return undefined;
     }
 
-    return { geometry, facet, localGeometry: createFacetLocalGeometry(geometry, facet) };
+    return { geometry, facet, localGeometry: createFacetLocalGeometry(geometry, facet, project.designCenter) };
   }
 
   function getRawLocalPoint(clientX: number, clientY: number) {

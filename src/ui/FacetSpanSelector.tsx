@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import type { MeasurementPoint } from '../geometry/FacetMeasurement';
 import {
   longestFacetMeasurementSelection,
   resolveFacetMeasurementSpan,
@@ -14,14 +15,18 @@ interface FacetSpanSelectorProps {
   readonly guide: FacetMeasurementGuide;
   readonly selection: FacetMeasurementSelection;
   readonly onChange: (selection: FacetMeasurementSelection) => void;
+  readonly designCenter: MeasurementPoint;
+  readonly customCenter: boolean;
+  readonly onUseCenter: () => void;
+  readonly onResetCenter: () => void;
 }
 
-export function FacetSpanSelector({ guide, selection, onChange }: FacetSpanSelectorProps) {
+export function FacetSpanSelector({ guide, selection, onChange, designCenter, customCenter, onUseCenter, onResetCenter }: FacetSpanSelectorProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   const [editingEnd, setEditingEnd] = useState<0 | 1 | undefined>(selection.anchors.length === 1 ? 1 : undefined);
   const [hover, setHover] = useState<FacetMeasurementSnap>();
   const span = resolveFacetMeasurementSpan(guide, selection);
-  const bounds = guide.vertices.reduce((result, point) => ({
+  const bounds = [...guide.vertices, designCenter].reduce((result, point) => ({
     minX: Math.min(result.minX, point.x), maxX: Math.max(result.maxX, point.x),
     minY: Math.min(result.minY, point.y), maxY: Math.max(result.maxY, point.y),
   }), { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity });
@@ -109,6 +114,11 @@ export function FacetSpanSelector({ guide, selection, onChange }: FacetSpanSelec
             <text x={point.x} y={-point.y - size * 0.055} textAnchor="middle" fontSize={size * 0.07}>{index === 0 ? 'A' : 'B'}</text>
           </g>
         ) : null)}
+        <g className="measurementDesignCenter" aria-label={customCenter ? 'Custom design center (0, 0)' : 'Automatic design center (0, 0)'}>
+          <circle cx={designCenter.x} cy={-designCenter.y} r={size * 0.026} />
+          <path d={`M ${designCenter.x - size * 0.045} ${-designCenter.y} h ${size * 0.09} M ${designCenter.x} ${-designCenter.y - size * 0.045} v ${size * 0.09}`} />
+          <text x={designCenter.x + size * 0.05} y={-designCenter.y + size * 0.07} fontSize={size * 0.06}>0,0</text>
+        </g>
         {hover ? <circle className="measurementSnap" cx={hover.point.x} cy={-hover.point.y} r={size * 0.03} /> : null}
       </svg>
       <div className="patternControls measurementEndpointControls" role="group" aria-label="Edit measurement endpoints">
@@ -121,6 +131,14 @@ export function FacetSpanSelector({ guide, selection, onChange }: FacetSpanSelec
         Snap to vertices, edge midpoints or any point along an edge.
         {hover ? ` Snap: ${hover.kind}.` : ''}
       </p>
+      <div className="measurementDesignCenterControls">
+        <strong>Design center · {customCenter ? 'Custom' : 'Automatic'}</strong>
+        <div className="patternControls">
+          <button className="toolbarButton" disabled={!span} onClick={onUseCenter}>Use midpoint A–B as center</button>
+          <button className="toolbarButton" disabled={!customCenter} onClick={onResetCenter}>Reset center</button>
+        </div>
+        <span>Choose two vertices or edge points. Their midpoint becomes pattern (0,0) and the Cut Helper reference. Saved cuts stay in place.</span>
+      </div>
     </section>
   );
 }

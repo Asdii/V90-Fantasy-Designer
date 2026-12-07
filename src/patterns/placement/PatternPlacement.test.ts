@@ -52,6 +52,13 @@ describe('PatternPlacement', () => {
     expect(applyPatternPlacement({ x: 0, y: 0 }, fitted)).toEqual({ u: 0, v: 0 });
   });
 
+  it('keeps a nonzero scale when the chosen origin is on a facet edge', () => {
+    const pattern = patternWithLine({ x: -1, y: -1 }, { x: 1, y: 1 });
+    const fitted = fitPatternPlacementToFacetBounds(pattern, placement({ scale: 0.7 }), { width: 2, height: 2, minU: 0, maxU: 2, minV: -1, maxV: 1 });
+    expect(fitted.scale).toBe(0.7);
+    expect(fitted.offsetX).toBe(0);
+  });
+
   it('does not let distant primitives redefine the placement origin', () => {
     const pattern: DesignPattern = {
       id: 'mixed',

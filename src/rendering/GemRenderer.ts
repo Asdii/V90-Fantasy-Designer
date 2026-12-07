@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { localToWorld } from '../geometry/CoordinateTransforms';
 import { createFacetLocalGeometry } from '../geometry/FacetLocalGeometry';
+import type { FacetDesignCenter } from '../geometry/FacetDesignCenter';
 import type { GemGeometry } from '../geometry/GemGeometry';
 import type { GemMaterial } from '../materials/GemMaterial';
 import { gemMaterialPresets } from '../materials/GemMaterial';
@@ -146,6 +147,7 @@ export class GemRenderer {
     hoveredFacetId?: number,
     selectedFacetId?: number,
     showLocalWorkplane = false,
+    designCenter?: FacetDesignCenter,
   ) {
     this.clearSelectionVisuals();
 
@@ -172,7 +174,7 @@ export class GemRenderer {
     }
 
     if (selectedFacet) {
-      const localGeometry = createFacetLocalGeometry(geometry, selectedFacet);
+      const localGeometry = createFacetLocalGeometry(geometry, selectedFacet, designCenter);
       this.selectedOverlay = new THREE.Mesh(
         createFacetSurfaceGeometry(geometry, selectedFacet),
         new THREE.MeshBasicMaterial({
@@ -207,7 +209,7 @@ export class GemRenderer {
         new THREE.SphereGeometry(markerRadius, 18, 10),
         new THREE.MeshBasicMaterial({ color: 0xffffff }),
       );
-      this.centroidMarker.name = 'Selected facet centroid';
+      this.centroidMarker.name = 'Selected facet design center';
       this.centroidMarker.position.copy(origin);
       this.scene.add(this.centroidMarker);
 

@@ -1,7 +1,8 @@
 import type { Facet } from './Facet';
 import type { Edge, GemGeometry } from './GemGeometry';
 import { createFacetFrame } from './FacetFrame';
-import { worldToLocal } from './CoordinateTransforms';
+import { localToWorld, worldToLocal } from './CoordinateTransforms';
+import type { FacetDesignCenter } from './FacetDesignCenter';
 import { calculateMaximumMeasurementSpan, type MeasurementPoint, type MeasurementSpan } from './FacetMeasurement';
 
 /** A vertex (a === b), or a fraction along an actual STL boundary edge. */
@@ -72,6 +73,18 @@ export function resolveFacetMeasurementSpan(guide: FacetMeasurementGuide, select
   if (!start || !end) return undefined;
   const lengthMm = Math.hypot(end.x - start.x, end.y - start.y);
   return Number.isFinite(lengthMm) && lengthMm > 0 ? { start, end, lengthMm } : undefined;
+}
+
+export function designCenterFromMeasurement(
+  geometry: GemGeometry, facet: Facet, selection: FacetMeasurementSelection,
+): FacetDesignCenter {
+  const span = resolveFacetMeasurementSpan(createFacetMeasurementGuide(geometry, facet), selection);
+  if (!span) throw new Error('Select two different points to set the design center.');
+  const frame = createFacetFrame(geometry, facet);
+  return {
+    position: localToWorld(frame, (span.start.x + span.end.x) / 2, (span.start.y + span.end.y) / 2),
+    normal: frame.normal,
+  };
 }
 
 export interface FacetMeasurementSnap {

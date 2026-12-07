@@ -30,6 +30,9 @@ export interface FacetMeasurementResult {
 interface FacetMeasurementDialogProps {
   readonly facetId: number;
   readonly facetGuide: FacetMeasurementGuide;
+  readonly designCenter: MeasurementPoint;
+  readonly customCenter: boolean;
+  readonly onDesignCenterChange: (selection?: FacetMeasurementSelection) => void;
   readonly session: FacetMeasurementSession;
   readonly statusMessage?: string;
   readonly onSessionChange: (session: FacetMeasurementSession) => void;
@@ -45,6 +48,9 @@ type MeasurementDrag =
 export function FacetMeasurementDialog({
   facetId,
   facetGuide,
+  designCenter,
+  customCenter,
+  onDesignCenterChange,
   session,
   statusMessage,
   onSessionChange,
@@ -72,6 +78,8 @@ export function FacetMeasurementDialog({
   const modelSpan = resolveFacetMeasurementSpan(facetGuide, stlSelection);
   const modelFacetLengthMm = modelSpan?.lengthMm ?? 0;
   const spanSelector = <FacetSpanSelector key={facetGuide.facetKey} guide={facetGuide} selection={stlSelection}
+    designCenter={designCenter} customCenter={customCenter}
+    onUseCenter={() => onDesignCenterChange(stlSelection)} onResetCenter={() => onDesignCenterChange()}
     onChange={(selection) => updateSession({ stlSelection: selection })} />;
 
   useEffect(() => {

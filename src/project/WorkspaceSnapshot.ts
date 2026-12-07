@@ -72,6 +72,12 @@ export function parseWorkspaceSnapshot(text: string): WorkspaceSnapshot {
   }
   validateGeometry(value.project.sourceGeometry, 'source geometry');
   validateGeometry(value.project.geometry, 'working geometry');
+  const center = value.project.designCenter;
+  if (center && (!center.position || !center.normal
+    || ![center.position.x, center.position.y, center.position.z, center.normal.x, center.normal.y, center.normal.z].every(Number.isFinite)
+    || Math.hypot(center.normal.x, center.normal.y, center.normal.z) <= 1e-12)) {
+    throw new Error('The project contains an invalid design center.');
+  }
   if (!Array.isArray(value.designPattern.primitives) || !Array.isArray(value.project.cutOperations)) {
     throw new Error('The project contains invalid pattern or cut data.');
   }

@@ -13,9 +13,10 @@ describe('WorkspaceSnapshot', () => {
     const geometry = createPlaceholderGemGeometry();
     const designPattern = createEmptyDesignPattern();
     const guide = createFacetMeasurementGuide(geometry, geometry.facets[0]);
+    const designCenter = { position: { x: 0.25, y: 0.5, z: -1 }, normal: geometry.facets[0].normal };
     const stlSelection = { facetKey: guide.facetKey, anchors: [{ ...guide.edges[0], t: 0.25 }, { ...guide.edges[0], t: 0.75 }] };
     const snapshot = createWorkspaceSnapshot({
-      project: { version: 1, sourceGeometry: geometry, geometry, cutOperations: [], patterns: {}, designPattern },
+      project: { version: 1, sourceGeometry: geometry, geometry, cutOperations: [], patterns: {}, designPattern, designCenter },
       designPattern,
       facetMeasurementSession: { ...createDefaultFacetMeasurementSession(), measurementMode: 'manual', manualLengthInput: '25,5', stlSelection },
       appSettings: defaultAppSettings,
@@ -25,6 +26,9 @@ describe('WorkspaceSnapshot', () => {
     });
     const restored = parseWorkspaceSnapshot(serializeWorkspaceSnapshot(snapshot));
     expect(restored.project.geometry?.triangles).toHaveLength(12);
+    expect(restored.project.designCenter).toEqual(designCenter);
+    const invalidCenter = { ...snapshot, project: { ...snapshot.project, designCenter: { ...designCenter, normal: { x: 0, y: 0, z: 0 } } } };
+    expect(() => parseWorkspaceSnapshot(serializeWorkspaceSnapshot(invalidCenter))).toThrow(/invalid design center/);
     expect(restored.view.background).toBe('white');
     expect(restored.cut.extentMode).toBe('patternOnly');
     expect(restored.facetMeasurementSession?.measurementMode).toBe('manual');

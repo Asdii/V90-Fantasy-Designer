@@ -12,6 +12,10 @@ export function scaleGemProject(project: GemProject, factor: number): GemProject
     ?? { x: 0, y: 0, z: 0 };
   return {
     ...project,
+    designCenter: project.designCenter ? {
+      ...project.designCenter,
+      position: scaleVec3Around(project.designCenter.position, factor, anchor),
+    } : undefined,
     sourceGeometry: project.sourceGeometry ? scaleGemGeometry(project.sourceGeometry, factor, anchor) : undefined,
     geometry: project.geometry ? scaleGemGeometry(project.geometry, factor, anchor) : undefined,
     cutOperations: project.cutOperations.map((operation) => scaleCutOperation(operation, factor, anchor)),
@@ -49,6 +53,7 @@ function scaleLocalGeometry(local: FacetLocalGeometry, factor: number, anchor: V
     frame: {
       ...local.frame,
       origin: scaleVec3Around(local.frame.origin, factor, anchor),
+      defaultOrigin: local.frame.defaultOrigin ? scaleVec3Around(local.frame.defaultOrigin, factor, anchor) : undefined,
     },
     boundary: local.boundary.map((point) => ({ u: point.u * factor, v: point.v * factor })),
     bounds: {

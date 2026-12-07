@@ -87,7 +87,9 @@ export function fitPatternPlacementToFacetBounds(
     point.v > 0 ? limits.maxV / point.v : point.v < 0 ? limits.minV / point.v : Infinity,
   ]).filter((value) => Number.isFinite(value) && value >= 0);
   const scale = (scaleLimits.length > 0 ? Math.min(...scaleLimits) : placement.scale) * margin;
-  return centerPatternPlacement(pattern, { ...placement, scale: Number.isFinite(scale) ? scale : placement.scale });
+  // A center on the boundary cannot contain a symmetric pattern. Keep it usable
+  // rather than collapsing all lines onto zero when no positive fit exists.
+  return centerPatternPlacement(pattern, { ...placement, scale: Number.isFinite(scale) && scale > 1e-12 ? scale : placement.scale });
 }
 
 export function applyPatternPlacement(point: Vec2, placement: PatternPlacement): { readonly u: number; readonly v: number } {
