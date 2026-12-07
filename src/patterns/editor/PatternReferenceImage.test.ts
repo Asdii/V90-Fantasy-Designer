@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createPatternReferenceImage } from './PatternReferenceImage';
+import { createPatternReferenceImage, scalePatternReferenceImage } from './PatternReferenceImage';
 
 describe('createPatternReferenceImage', () => {
   it('preserves the calibrated physical scale and image offset', () => {
@@ -18,6 +18,12 @@ describe('createPatternReferenceImage', () => {
     expect(image.mmPerPixel).toBeCloseTo(0.08);
     expect(image.center).toEqual({ x: 2, y: 1 });
     expect(image.rotationDeg).toBe(0);
+    const scaled = scalePatternReferenceImage(image, 2.5);
+    expect(scaled.mmPerPixel).toBeCloseTo(0.2);
+    expect(scaled.center).toEqual({ x: 5, y: 2.5 });
+    expect(scaled.dataUrl).toBe(image.dataUrl);
+    expect(scaled.id).toBe(image.id);
+    expect(image.center).toEqual({ x: 2, y: 1 });
   });
 
   it('preserves photo rotation for the pattern overlay', () => {

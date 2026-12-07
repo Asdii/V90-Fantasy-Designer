@@ -5,6 +5,7 @@ import { defaultVGrooveSettings } from '../grooves';
 import { gemMaterialPresets } from '../materials/GemMaterial';
 import { createEmptyDesignPattern } from '../patterns/model/PatternModel';
 import { createWorkspaceSnapshot, parseWorkspaceSnapshot, serializeWorkspaceSnapshot } from './WorkspaceSnapshot';
+import { createDefaultFacetMeasurementSession } from '../geometry/FacetMeasurementSession';
 
 describe('WorkspaceSnapshot', () => {
   it('round-trips project geometry and workspace settings', () => {
@@ -13,6 +14,7 @@ describe('WorkspaceSnapshot', () => {
     const snapshot = createWorkspaceSnapshot({
       project: { version: 1, sourceGeometry: geometry, geometry, cutOperations: [], patterns: {}, designPattern },
       designPattern,
+      facetMeasurementSession: { ...createDefaultFacetMeasurementSession(), measurementMode: 'manual', manualLengthInput: '25,5' },
       appSettings: defaultAppSettings,
       view: { designerSize: 'medium', background: 'white', environmentPreset: 'gemStudio', cleanRender: false, gemViewMode: 'setup', showWireframe: false, showFacetBoundaries: true, showFacetNormals: false, facetDebugColors: false, showLocalWorkplane: false, camera: { position: [4, 3, 4], target: [0, 0, 0] } },
       material: gemMaterialPresets.quartz,
@@ -22,6 +24,8 @@ describe('WorkspaceSnapshot', () => {
     expect(restored.project.geometry?.triangles).toHaveLength(12);
     expect(restored.view.background).toBe('white');
     expect(restored.cut.extentMode).toBe('patternOnly');
+    expect(restored.facetMeasurementSession?.measurementMode).toBe('manual');
+    expect(restored.facetMeasurementSession?.manualLengthInput).toBe('25,5');
   });
 
   it('loads projects saved before cut extent modes as across-facet cuts', () => {

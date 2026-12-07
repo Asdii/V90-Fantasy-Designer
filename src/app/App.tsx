@@ -35,7 +35,7 @@ import {
 } from '../project/WorkspaceSnapshot';
 import type { Pattern } from '../patterns/Pattern';
 import { createEmptyDesignPattern, type DesignPattern } from '../patterns/model/PatternModel';
-import type { PatternReferenceImage } from '../patterns/editor/PatternReferenceImage';
+import { scalePatternReferenceImage, type PatternReferenceImage } from '../patterns/editor/PatternReferenceImage';
 import {
   createDefaultPatternPlacement,
   centerPatternPlacement,
@@ -81,7 +81,7 @@ const guidedTourSteps: readonly GuidedTourStep[] = [
   },
   {
     title: 'Calibrate its real size',
-    description: 'Measure Facet becomes available after selecting a facet. Match a known circular reference, mark the highlighted longest span, then scale the STL.',
+    description: 'Measure Facet becomes available after selecting a facet. Enter the real length of its highlighted longest span, or measure it from a photo, then scale the STL.',
     target: '[data-tour="measure-facet"]',
   },
   {
@@ -409,7 +409,7 @@ export function App() {
     try {
       const factor = calculateMeasurementScaleFactor(measuredLengthMm, measurementFacet.lengthMm);
       setProject((current) => scaleGemProject(current, factor));
-      setPatternReferenceImage(referenceImage);
+      setPatternReferenceImage((current) => referenceImage ?? (current ? scalePatternReferenceImage(current, factor) : undefined));
       setPatternPlacement((current) => current ? {
         ...current,
         offsetX: current.offsetX * factor,

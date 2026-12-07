@@ -1,6 +1,8 @@
 import type { MeasurementPoint } from './FacetMeasurement';
 
 export interface FacetMeasurementSession {
+  readonly measurementMode?: 'photo' | 'manual';
+  readonly manualLengthInput?: string;
   readonly imageUrl?: string;
   readonly imageSize?: { readonly width: number; readonly height: number };
   readonly imageZoom: number;
@@ -9,6 +11,15 @@ export interface FacetMeasurementSession {
   readonly referenceDiameterMm: number;
   readonly referenceCenter?: MeasurementPoint;
   readonly points: readonly MeasurementPoint[];
+}
+
+/** A real facet span, entered in mm; accept both decimal separators. */
+export function parseManualFacetLengthMm(input: string | undefined): number | undefined {
+  if (typeof input !== 'string') return undefined;
+  const text = input.trim();
+  if (!/^(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(text)) return undefined;
+  const value = Number(text.replace(',', '.'));
+  return Number.isFinite(value) && value > 0 ? value : undefined;
 }
 
 export function createDefaultFacetMeasurementSession(): FacetMeasurementSession {

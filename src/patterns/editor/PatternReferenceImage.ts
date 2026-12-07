@@ -24,6 +24,16 @@ export interface ReferenceImageCalibration {
   readonly imageRotationDeg?: number;
 }
 
+/** Keep an existing photo aligned when the project is resized manually. */
+export function scalePatternReferenceImage(image: PatternReferenceImage, factor: number): PatternReferenceImage {
+  if (!Number.isFinite(factor) || factor <= 0) throw new Error('Photo scale must be a positive finite number.');
+  return {
+    ...image,
+    mmPerPixel: image.mmPerPixel * factor,
+    center: { x: image.center.x * factor, y: image.center.y * factor },
+  };
+}
+
 export function createPatternReferenceImage(calibration: ReferenceImageCalibration): PatternReferenceImage {
   const containScale = Math.min(
     calibration.viewportWidth / calibration.naturalWidth,

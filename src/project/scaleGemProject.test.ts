@@ -3,8 +3,24 @@ import { createFacetLocalGeometry } from '../geometry/FacetLocalGeometry';
 import { createPlaceholderGemGeometry } from '../geometry/createPlaceholderGemGeometry';
 import type { GemProject } from './GemProject';
 import { scaleGemProject } from './scaleGemProject';
+import { calculateFacetBoundarySpanMm, calculateMeasurementScaleFactor } from '../geometry/FacetMeasurement';
+import { parseManualFacetLengthMm } from '../geometry/FacetMeasurementSession';
 
 describe('scaleGemProject', () => {
+  it('sets the longest selected facet span to a manual mm value without a photo', () => {
+    const geometry = createPlaceholderGemGeometry();
+    const facet = geometry.facets[0];
+    const project: GemProject = { version: 1, sourceGeometry: geometry, geometry, cutOperations: [], patterns: {} };
+    const originalSpan = calculateFacetBoundarySpanMm(geometry, facet);
+    const target = parseManualFacetLengthMm('25,5')!;
+    const scaled = scaleGemProject(project, calculateMeasurementScaleFactor(target, originalSpan));
+    expect(calculateFacetBoundarySpanMm(scaled.geometry!, scaled.geometry!.facets[0])).toBeCloseTo(25.5);
+    expect(calculateFacetBoundarySpanMm(scaled.sourceGeometry!, scaled.sourceGeometry!.facets[0])).toBeCloseTo(25.5);
+    expect(calculateFacetBoundarySpanMm(geometry, facet)).toBeCloseTo(originalSpan);
+    const reduced = scaleGemProject(scaled, calculateMeasurementScaleFactor(1.25, target));
+    expect(calculateFacetBoundarySpanMm(reduced.geometry!, reduced.geometry!.facets[0])).toBeCloseTo(1.25);
+  });
+
   it('scales source and working geometry without changing topology', () => {
     const geometry = createPlaceholderGemGeometry();
     const project: GemProject = {

@@ -6,7 +6,7 @@ interface HelpDialogProps {
 const workflow = [
   ['Load the gem', 'Load the STL exported from Gem Cut Studio. The default cube is only a practice model.'],
   ['Select a facet', 'Click the flat facet where the pattern will be cut. The pattern is fitted to that facet automatically.'],
-  ['Measure the facet', 'Load a reference photo, match the virtual circle, then mark the longest horizontal or vertical span. Scale STL applies the real measurement to the complete project.'],
+  ['Measure the facet', 'Use Enter size to type the real length in millimeters of the highlighted longest span. Or use From photo, match the reference circle and mark the span. Scale STL resizes the complete project.'],
   ['Draw the pattern', 'Use straight-line shapes in Pattern Designer. Its origin is always (0,0), which maps to the center of the selected facet.'],
   ['Preview and create cuts', 'Adjust position, rotation, scale and depth. Preview cuts is temporary; Create Cuts modifies the working gemstone.'],
   ['Follow Cut Helper', 'After at least one real cut, use Cut Helper to reproduce every cut manually in the indicated order.'],

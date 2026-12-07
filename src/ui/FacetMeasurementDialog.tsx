@@ -7,6 +7,7 @@ import {
 } from '../geometry/FacetMeasurement';
 import {
   constrainMeasurementPoint,
+  parseManualFacetLengthMm,
   type FacetMeasurementSession,
 } from '../geometry/FacetMeasurementSession';
 import {
@@ -16,7 +17,7 @@ import {
 
 export interface FacetMeasurementResult {
   readonly measuredLengthMm: number;
-  readonly referenceImage: PatternReferenceImage;
+  readonly referenceImage?: PatternReferenceImage;
 }
 
 interface FacetMeasurementDialogProps {
@@ -64,6 +65,8 @@ export function FacetMeasurementDialog({
     points,
   } = session;
   const referenceDiameterPx = referenceDiameterMm * MEASUREMENT_PIXELS_PER_MM;
+  const manualMode = session.measurementMode === 'manual';
+  const manualLengthInput = typeof session.manualLengthInput === 'string' ? session.manualLengthInput : '';
   const updateSession = (patch: Partial<FacetMeasurementSession>) => onSessionChange({ ...session, ...patch });
 
   useEffect(() => {
@@ -77,11 +80,16 @@ export function FacetMeasurementDialog({
   }, [onClose]);
 
   const measuredLengthMm = useMemo(() => {
+    if (manualMode) return parseManualFacetLengthMm(manualLengthInput);
     if (points.length !== 2) {
       return undefined;
     }
     return calculateMeasuredLengthMm(points[0], points[1], referenceDiameterMm, referenceDiameterPx);
-  }, [points, referenceDiameterMm, referenceDiameterPx]);
+  }, [manualMode, manualLengthInput, points, referenceDiameterMm, referenceDiameterPx]);
+  const canApply = measuredLengthMm !== undefined && measuredLengthMm > 0
+    && Number.isFinite(modelFacetLengthMm) && modelFacetLengthMm > 0
+    && Number.isFinite(measuredLengthMm / modelFacetLengthMm) && measuredLengthMm / modelFacetLengthMm > 0
+    && (manualMode || Boolean(imageUrl && imageSize));
 
   const handleImage = (file?: File) => {
     if (!file) {
@@ -93,6 +101,8 @@ export function FacetMeasurementDialog({
         return;
       }
       onSessionChange({
+        measurementMode: 'photo',
+        manualLengthInput: session.manualLengthInput,
         imageUrl: reader.result,
         imageZoom: 1,
         imagePan: { x: 0, y: 0 },
@@ -105,6 +115,11 @@ export function FacetMeasurementDialog({
   };
 
   const applyMeasurement = () => {
+    if (!canApply || measuredLengthMm === undefined) return;
+    if (manualMode) {
+      onApply({ measuredLengthMm });
+      return;
+    }
     const rect = viewportRef.current?.getBoundingClientRect();
     if (!measuredLengthMm || !imageUrl || !imageSize || !rect || rect.width <= 0 || rect.height <= 0) {
       return;
@@ -148,107 +163,147 @@ export function FacetMeasurementDialog({
         </header>
 
         <div className="measurementBody">
-          <div
-            ref={viewportRef}
-            className={`measurementViewport measurementTool-${tool}`}
-            onPointerDown={(event) => {
-              const point = localPoint(event.clientX, event.clientY);
-              if (!point) {
-                return;
-              }
-              if (tool === 'measure') {
-                if (points.length === 1) {
-                  updateSession({ points: [points[0], constrainMeasurementPoint(points[0], point)] });
-                } else {
-                  updateSession({ points: [point] });
+          {manualMode ? (
+            <div className="measurementManualPreview">
+              <FacetSpanGuide guide={facetGuide} />
+            </div>
+          ) : (
+            <div
+              ref={viewportRef}
+              className={`measurementViewport measurementTool-${tool}`}
+              onPointerDown={(event) => {
+                const point = localPoint(event.clientX, event.clientY);
+                if (!point) {
+                  return;
                 }
-                return;
-              }
-              event.currentTarget.setPointerCapture(event.pointerId);
-              if (tool === 'circle') {
-                const rect = event.currentTarget.getBoundingClientRect();
-                const center = referenceCenter ?? { x: rect.width / 2, y: rect.height / 2 };
-                dragRef.current = { type: 'circle', pointerId: event.pointerId, x: event.clientX, y: event.clientY, centerX: center.x, centerY: center.y };
-              } else {
-                dragRef.current = { type: 'image', pointerId: event.pointerId, x: event.clientX, y: event.clientY, panX: imagePan.x, panY: imagePan.y };
-              }
-            }}
-            onPointerMove={(event) => {
-              const drag = dragRef.current;
-              if (!drag || drag.pointerId !== event.pointerId) {
-                return;
-              }
-              if (drag.type === 'circle') {
-                updateSession({ referenceCenter: {
-                  x: drag.centerX + event.clientX - drag.x,
-                  y: drag.centerY + event.clientY - drag.y,
-                } });
-              } else {
-                updateSession({ imagePan: {
-                  x: drag.panX + event.clientX - drag.x,
-                  y: drag.panY + event.clientY - drag.y,
-                } });
-              }
-            }}
-            onPointerUp={(event) => {
-              if (dragRef.current?.pointerId === event.pointerId) {
-                dragRef.current = undefined;
-                event.currentTarget.releasePointerCapture(event.pointerId);
-              }
-            }}
-          >
-            <svg className="measurementGrid" aria-hidden="true">
-              <defs>
-                <pattern id="measurement-minor-grid" width={MEASUREMENT_PIXELS_PER_MM} height={MEASUREMENT_PIXELS_PER_MM} patternUnits="userSpaceOnUse">
-                  <path d={`M ${MEASUREMENT_PIXELS_PER_MM} 0 L 0 0 0 ${MEASUREMENT_PIXELS_PER_MM}`} />
-                </pattern>
-                <pattern id="measurement-major-grid" width={MEASUREMENT_PIXELS_PER_MM * 5} height={MEASUREMENT_PIXELS_PER_MM * 5} patternUnits="userSpaceOnUse">
-                  <rect width={MEASUREMENT_PIXELS_PER_MM * 5} height={MEASUREMENT_PIXELS_PER_MM * 5} fill="url(#measurement-minor-grid)" />
-                  <path d={`M ${MEASUREMENT_PIXELS_PER_MM * 5} 0 L 0 0 0 ${MEASUREMENT_PIXELS_PER_MM * 5}`} />
-                </pattern>
-              </defs>
-              <rect width="100%" height="100%" fill="url(#measurement-major-grid)" />
-              <line x1="50%" y1="0" x2="50%" y2="100%" className="measurementGridAxis vertical" />
-              <line x1="0" y1="50%" x2="100%" y2="50%" className="measurementGridAxis horizontal" />
-            </svg>
-            {imageUrl ? (
-              <img
-                src={imageUrl}
-                alt="Measurement reference"
-                draggable={false}
-                onLoad={(event) => updateSession({ imageSize: { width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight } })}
-                style={{ transform: `translate(${imagePan.x}px, ${imagePan.y}px) rotate(${imageRotationDeg}deg) scale(${imageZoom})` }}
-              />
-            ) : (
-              <div className="measurementPlaceholder">Load a photograph containing a circular reference.</div>
-            )}
-            <svg className="measurementOverlay" aria-label="Reference circle and facet measurement">
-              <circle cx={referenceCenter?.x ?? '50%'} cy={referenceCenter?.y ?? '50%'} r={referenceDiameterPx / 2} className="measurementReferenceCircle" />
-              {points.length === 2 ? (
-                <line x1={points[0].x} y1={points[0].y} x2={points[1].x} y2={points[1].y} className="measurementLine" />
-              ) : null}
-              {points.map((point, index) => <circle key={index} cx={point.x} cy={point.y} r="5" className="measurementPoint" />)}
-            </svg>
-          </div>
+                if (tool === 'measure') {
+                  if (points.length === 1) {
+                    updateSession({ points: [points[0], constrainMeasurementPoint(points[0], point)] });
+                  } else {
+                    updateSession({ points: [point] });
+                  }
+                  return;
+                }
+                event.currentTarget.setPointerCapture(event.pointerId);
+                if (tool === 'circle') {
+                  const rect = event.currentTarget.getBoundingClientRect();
+                  const center = referenceCenter ?? { x: rect.width / 2, y: rect.height / 2 };
+                  dragRef.current = { type: 'circle', pointerId: event.pointerId, x: event.clientX, y: event.clientY, centerX: center.x, centerY: center.y };
+                } else {
+                  dragRef.current = { type: 'image', pointerId: event.pointerId, x: event.clientX, y: event.clientY, panX: imagePan.x, panY: imagePan.y };
+                }
+              }}
+              onPointerMove={(event) => {
+                const drag = dragRef.current;
+                if (!drag || drag.pointerId !== event.pointerId) {
+                  return;
+                }
+                if (drag.type === 'circle') {
+                  updateSession({ referenceCenter: {
+                    x: drag.centerX + event.clientX - drag.x,
+                    y: drag.centerY + event.clientY - drag.y,
+                  } });
+                } else {
+                  updateSession({ imagePan: {
+                    x: drag.panX + event.clientX - drag.x,
+                    y: drag.panY + event.clientY - drag.y,
+                  } });
+                }
+              }}
+              onPointerUp={(event) => {
+                if (dragRef.current?.pointerId === event.pointerId) {
+                  dragRef.current = undefined;
+                  event.currentTarget.releasePointerCapture(event.pointerId);
+                }
+              }}
+            >
+              <svg className="measurementGrid" aria-hidden="true">
+                <defs>
+                  <pattern id="measurement-minor-grid" width={MEASUREMENT_PIXELS_PER_MM} height={MEASUREMENT_PIXELS_PER_MM} patternUnits="userSpaceOnUse">
+                    <path d={`M ${MEASUREMENT_PIXELS_PER_MM} 0 L 0 0 0 ${MEASUREMENT_PIXELS_PER_MM}`} />
+                  </pattern>
+                  <pattern id="measurement-major-grid" width={MEASUREMENT_PIXELS_PER_MM * 5} height={MEASUREMENT_PIXELS_PER_MM * 5} patternUnits="userSpaceOnUse">
+                    <rect width={MEASUREMENT_PIXELS_PER_MM * 5} height={MEASUREMENT_PIXELS_PER_MM * 5} fill="url(#measurement-minor-grid)" />
+                    <path d={`M ${MEASUREMENT_PIXELS_PER_MM * 5} 0 L 0 0 0 ${MEASUREMENT_PIXELS_PER_MM * 5}`} />
+                  </pattern>
+                </defs>
+                <rect width="100%" height="100%" fill="url(#measurement-major-grid)" />
+                <line x1="50%" y1="0" x2="50%" y2="100%" className="measurementGridAxis vertical" />
+                <line x1="0" y1="50%" x2="100%" y2="50%" className="measurementGridAxis horizontal" />
+              </svg>
+              {imageUrl ? (
+                <img
+                  src={imageUrl}
+                  alt="Measurement reference"
+                  draggable={false}
+                  onLoad={(event) => updateSession({ imageSize: { width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight } })}
+                  style={{ transform: `translate(${imagePan.x}px, ${imagePan.y}px) rotate(${imageRotationDeg}deg) scale(${imageZoom})` }}
+                />
+              ) : (
+                <div className="measurementPlaceholder">Load a photograph containing a circular reference.</div>
+              )}
+              <svg className="measurementOverlay" aria-label="Reference circle and facet measurement">
+                <circle cx={referenceCenter?.x ?? '50%'} cy={referenceCenter?.y ?? '50%'} r={referenceDiameterPx / 2} className="measurementReferenceCircle" />
+                {points.length === 2 ? (
+                  <line x1={points[0].x} y1={points[0].y} x2={points[1].x} y2={points[1].y} className="measurementLine" />
+                ) : null}
+                {points.map((point, index) => <circle key={index} cx={point.x} cy={point.y} r="5" className="measurementPoint" />)}
+              </svg>
+            </div>
+          )}
 
           <aside className="measurementControls">
-            <FacetSpanGuide guide={facetGuide} />
-            <label className="fileButton toolbarButton measurementFileButton">
-              Load photo
-              <input type="file" accept="image/*" onChange={(event) => handleImage(event.target.files?.[0])} />
-            </label>
-            <div className="patternControls" role="group" aria-label="Measurement tool">
-              <button className={tool === 'move' ? 'toolbarButton active' : 'toolbarButton'} onClick={() => setTool('move')}>Move photo</button>
-              <button className={tool === 'circle' ? 'toolbarButton active' : 'toolbarButton'} onClick={() => setTool('circle')}>Move circle</button>
-              <button className={tool === 'measure' ? 'toolbarButton active' : 'toolbarButton'} disabled={!imageUrl} onClick={() => setTool('measure')}>Measure</button>
+            <div className="patternControls measurementMethods" role="group" aria-label="Measurement method">
+              <button className={!manualMode ? 'toolbarButton active' : 'toolbarButton'} aria-pressed={!manualMode} onClick={() => updateSession({ measurementMode: 'photo' })}>From photo</button>
+              <button className={manualMode ? 'toolbarButton active' : 'toolbarButton'} aria-pressed={manualMode} onClick={() => updateSession({ measurementMode: 'manual' })}>Enter size</button>
             </div>
-            <RangeControl label="Photo scale" value={imageZoom} min={0.2} max={5} step={0.01} onChange={(value) => updateSession({ imageZoom: value })} />
-            <RangeControl label="Photo rotation" value={imageRotationDeg} min={-180} max={180} step={0.1} suffix="deg" onChange={(value) => updateSession({ imageRotationDeg: value })} />
-            <RangeControl label="Virtual circle diameter" value={referenceDiameterMm} min={1} max={30} step={0.1} suffix="mm" onChange={(value) => updateSession({ referenceDiameterMm: value })} />
-            <p className="measurementHint">Match the virtual circle to the photo reference. Then mark the two ends of the highlighted span. The measurement locks to the nearest horizontal or vertical axis.</p>
+            {manualMode ? (
+              <>
+                <label className="measurementControl measurementNumberControl">
+                  <span>Maximum facet span (mm)</span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={manualLengthInput}
+                    placeholder="e.g. 25.5"
+                    aria-describedby="manual-measurement-hint"
+                    aria-invalid={manualLengthInput.trim() !== '' && measuredLengthMm === undefined}
+                    onChange={(event) => updateSession({ manualLengthInput: event.target.value })}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        event.preventDefault();
+                        applyMeasurement();
+                      }
+                    }}
+                  />
+                  <span className="measurementUnit" aria-hidden="true">mm</span>
+                </label>
+                <p className="measurementHint" id="manual-measurement-hint">Enter the real length of the highlighted span, from one end to the other. No photo is needed. Scale STL resizes the entire model and its existing cuts.</p>
+                {manualLengthInput.trim() !== '' && measuredLengthMm === undefined ? (
+                  <p className="measurementHint" role="alert">Enter a number greater than 0 in millimeters.</p>
+                ) : null}
+              </>
+            ) : (
+              <>
+                <FacetSpanGuide guide={facetGuide} />
+                <label className="fileButton toolbarButton measurementFileButton">
+                  Load photo
+                  <input type="file" accept="image/*" onChange={(event) => handleImage(event.target.files?.[0])} />
+                </label>
+                <div className="patternControls" role="group" aria-label="Measurement tool">
+                  <button className={tool === 'move' ? 'toolbarButton active' : 'toolbarButton'} onClick={() => setTool('move')}>Move photo</button>
+                  <button className={tool === 'circle' ? 'toolbarButton active' : 'toolbarButton'} onClick={() => setTool('circle')}>Move circle</button>
+                  <button className={tool === 'measure' ? 'toolbarButton active' : 'toolbarButton'} disabled={!imageUrl} onClick={() => setTool('measure')}>Measure</button>
+                </div>
+                <RangeControl label="Photo scale" value={imageZoom} min={0.2} max={5} step={0.01} onChange={(value) => updateSession({ imageZoom: value })} />
+                <RangeControl label="Photo rotation" value={imageRotationDeg} min={-180} max={180} step={0.1} suffix="deg" onChange={(value) => updateSession({ imageRotationDeg: value })} />
+                <RangeControl label="Virtual circle diameter" value={referenceDiameterMm} min={1} max={30} step={0.1} suffix="mm" onChange={(value) => updateSession({ referenceDiameterMm: value })} />
+                <p className="measurementHint">Match the virtual circle to the photo reference. Then mark the two ends of the highlighted span. The measurement locks to the nearest horizontal or vertical axis.</p>
+              </>
+            )}
             <dl className="measurementResult">
               <dt>Measured maximum span</dt>
-              <dd>{measuredLengthMm ? `${measuredLengthMm.toFixed(3)} mm` : 'Select two points'}</dd>
+              <dd>{measuredLengthMm ? `${measuredLengthMm.toFixed(3)} mm` : manualMode ? 'Enter a size' : 'Select two points'}</dd>
               <dt>Model maximum span</dt>
               <dd>{modelFacetLengthMm.toFixed(3)} mm</dd>
               <dt>Scale factor</dt>
@@ -256,10 +311,10 @@ export function FacetMeasurementDialog({
             </dl>
             {statusMessage ? <p className="measurementNotice" role="status">{statusMessage}</p> : null}
             <div className="measurementActions">
-              <button className="toolbarButton" disabled={points.length === 0} onClick={() => updateSession({ points: [] })}>Clear points</button>
+              {!manualMode ? <button className="toolbarButton" disabled={points.length === 0} onClick={() => updateSession({ points: [] })}>Clear points</button> : null}
               <button
                 className="toolbarButton active"
-                disabled={!measuredLengthMm || measuredLengthMm <= 0 || !imageSize}
+                disabled={!canApply}
                 onClick={applyMeasurement}
               >
                 Scale STL
